@@ -1,3 +1,7 @@
+"""
+TODO standard deviation so you can see if a
+sets price is propped up by only a couple cards
+"""
 import requests
 import json
 import os
@@ -6,6 +10,8 @@ import sys
 all_cards_path = "./all_cards.json"
 bulk_manifest_path = "./bk1_res.json"
 price_data_path = "./price_data.json"
+ranked_path = "./ranked.json"
+sets_summary_path = "./sets_summary.json"
 all_cards = None
 if not os.path.exists(all_cards_path):
     print(f"Missing {all_cards_path}, attempting to populate...")
@@ -71,11 +77,30 @@ else:
 print("Price data loaded")
 
 rank_data = {}
-for sname, sdata in price_data.items():
-    rank_data[sname] = [
-            {card_name: card_info} for card_name, card_info in sorted(cards.items(), key=lambda item: item[1]["price"], reverse=True)[:10]
-    ]
+if not os.path.exists(ranked_path):
+    for sname, sdata in price_data.items():
+        rank_data[sname] = {
+                card_name: card_info 
+                for card_name, card_info in sorted(sdata.items(), 
+                                                   key=lambda item: item[1]["price"], 
+                                                   reverse=True)[:10]
+        }
 
-with open("ranked.json", 'w') as f:
-    f.write(json.dumps(ranked_data, indent=2))
+    with open(ranked_path, 'w') as f:
+        f.write(json.dumps(rank_data, indent=2))
+else:
+    with open(ranked_path, 'r') as f:
+        rank_data = json.loads(f.read())
 
+print("rank_data loaded, generating sets_ranked.json...")
+sets_summaries = {}
+for sname in rank_data:
+    if rank_data[sname]:
+        sets_summaries[sname] = round(sum([rank_data[sname][cname]['price'] 
+                                     for cname in rank_data[sname]]) / 10.0, 2)
+sets_summaries = dict(
+    sorted(sets_summaries.items(), key=lambda item: item[1], reverse=True)
+)
+
+with open(sets_summary_path, 'w') as f:
+    f.write(json.dumps(sets_summaries, indent=2))
