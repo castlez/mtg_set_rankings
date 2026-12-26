@@ -1,6 +1,7 @@
 # mtg_set_rankings
 run it 
 ```
+python -m venv venv
 .\venv\Scripts\activate.ps1
 pip install requests
 python mtg_rankings.py
