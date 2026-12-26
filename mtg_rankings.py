@@ -3,6 +3,7 @@ TODO standard deviation so you can see if a
 sets price is propped up by only a couple cards
 """
 import requests
+import gzip
 import json
 import os
 import sys
@@ -12,13 +13,30 @@ bulk_manifest_path = "./bk1_res.json"
 price_data_path = "./price_data.json"
 ranked_path = "./ranked.json"
 sets_summary_path = "./sets_summary.json"
+headers = {
+    "User-Agent": "CastleMTGApp/1.0",  # any name/version that identifies your app
+    "Accept": "application/json",
+}
+
+
+def parse_bulk_file(raw):
+    """Parse a Scryfall bulk file: JSONL or a plain JSON array, gzipped or not."""
+    if raw[:2] == b"\x1f\x8b":  # gzip magic number
+        raw = gzip.decompress(raw)
+    if raw.lstrip()[:1] == b"[":
+        return json.loads(raw)
+    return [json.loads(line) for line in raw.split(b"\n") if line.strip()]
+
+
 all_cards = None
 if not os.path.exists(all_cards_path):
     print(f"Missing {all_cards_path}, attempting to populate...")
-    if not os.path.join(bulk_manifest_path):
+    if not os.path.exists(bulk_manifest_path):
         print(f"Didnt find {bulk_manifest_path}, downloading bulk manifest and saving it...")
-        res = requests.get("https://api.scryfall.com/bulk-data")
+        res = requests.get("https://api.scryfall.com/bulk-data", headers=headers, timeout=30)
+        res.raise_for_status()
         bk1 = res.json()
+        print(bk1)
         with open(bulk_manifest_path, 'w') as f:
             f.write(json.dumps(bk1, indent=2))
 
@@ -30,9 +48,12 @@ if not os.path.exists(all_cards_path):
     all_cards = None
     for bulk in bk1["data"]:
         if bulk["type"] == "default_cards":
-            print(f"Found default cards list, downloading all cards from {bulk['download_uri']}")
-            res = requests.get(bulk["download_uri"])
-            all_cards = res.json()
+            # Scryfall renamed download_uri to jsonl_download_uri in 2026
+            download_uri = bulk.get("jsonl_download_uri") or bulk["download_uri"]
+            print(f"Found default cards list, downloading all cards from {download_uri}")
+            res = requests.get(download_uri, headers=headers, timeout=300)
+            res.raise_for_status()
+            all_cards = parse_bulk_file(res.content)
             with open(all_cards_path, 'w') as f:
                 f.write(json.dumps(all_cards, indent=2))
             print(f"all_cards.json written")
